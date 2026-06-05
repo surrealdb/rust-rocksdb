@@ -294,3 +294,56 @@ impl Drop for OptimisticTransactionOptions {
         }
     }
 }
+
+/// DB-scoped options for an `OptimisticTransactionDB`, distinct from the
+/// per-transaction [`OptimisticTransactionOptions`]. Supplied at open time
+/// via [`OptimisticTransactionDB::open_cf_descriptors_with_options`].
+pub struct OptimisticTransactionDBOptions {
+    pub(crate) inner: *mut ffi::rocksdb_optimistictransactiondb_options_t,
+}
+
+unsafe impl Send for OptimisticTransactionDBOptions {}
+unsafe impl Sync for OptimisticTransactionDBOptions {}
+
+impl Default for OptimisticTransactionDBOptions {
+    fn default() -> Self {
+        let opts = unsafe { ffi::rocksdb_optimistictransactiondb_options_create() };
+        assert!(
+            !opts.is_null(),
+            "Could not create RocksDB OptimisticTransactionDB options"
+        );
+        Self { inner: opts }
+    }
+}
+
+impl OptimisticTransactionDBOptions {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// When `true` (the upstream default) and a column family uses
+    /// user-defined timestamps, OTDB performs timestamp-based conflict
+    /// validation at commit time in addition to sequence-number-based
+    /// validation. Disabling it skips the UDT-aware comparison —
+    /// sequence-number conflict detection is unaffected and remains active.
+    ///
+    /// Set to `false` for column families whose UDT comparator size is not
+    /// `sizeof(uint64_t)` (8 bytes): the upstream UDT validation path
+    /// asserts that size internally and would abort otherwise.
+    pub fn set_enable_udt_validation(&mut self, enabled: bool) {
+        unsafe {
+            ffi::rocksdb_optimistictransactiondb_options_set_enable_udt_validation(
+                self.inner,
+                u8::from(enabled),
+            );
+        }
+    }
+}
+
+impl Drop for OptimisticTransactionDBOptions {
+    fn drop(&mut self) {
+        unsafe {
+            ffi::rocksdb_optimistictransactiondb_options_destroy(self.inner);
+        }
+    }
+}

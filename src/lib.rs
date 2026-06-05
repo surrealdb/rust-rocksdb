@@ -141,8 +141,8 @@ pub use crate::{
     sst_file_manager::SstFileManager,
     sst_file_writer::SstFileWriter,
     transactions::{
-        OptimisticTransactionDB, OptimisticTransactionOptions, Transaction, TransactionDB,
-        TransactionDBOptions, TransactionOptions,
+        OptimisticTransactionDB, OptimisticTransactionDBOptions, OptimisticTransactionOptions,
+        Transaction, TransactionDB, TransactionDBOptions, TransactionOptions,
     },
     write_batch::{
         WriteBatch, WriteBatchIterator, WriteBatchIteratorCf, WriteBatchWithTransaction,

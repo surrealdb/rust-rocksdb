@@ -23,8 +23,9 @@ use crate::{
     ffi,
     ffi_util::to_cpath,
     write_batch::WriteBatchWithTransaction,
-    AsColumnFamilyRef, ColumnFamilyDescriptor, Error, OptimisticTransactionOptions, Options,
-    ThreadMode, Transaction, WriteOptions, DEFAULT_COLUMN_FAMILY_NAME,
+    AsColumnFamilyRef, ColumnFamilyDescriptor, Error, OptimisticTransactionDBOptions,
+    OptimisticTransactionOptions, Options, ThreadMode, Transaction, WriteOptions,
+    DEFAULT_COLUMN_FAMILY_NAME,
 };
 
 /// A type alias to RocksDB Optimistic Transaction DB.
@@ -118,7 +119,7 @@ impl<T: ThreadMode> OptimisticTransactionDB<T> {
             .into_iter()
             .map(|name| ColumnFamilyDescriptor::new(name.as_ref(), Options::default()));
 
-        Self::open_cf_descriptors_internal(opts, path, cfs)
+        Self::open_cf_descriptors_internal(opts, path, cfs, None)
     }
 
     /// Opens a database with the given database options and column family descriptors.
@@ -127,11 +128,33 @@ impl<T: ThreadMode> OptimisticTransactionDB<T> {
         P: AsRef<Path>,
         I: IntoIterator<Item = ColumnFamilyDescriptor>,
     {
-        Self::open_cf_descriptors_internal(opts, path, cfs)
+        Self::open_cf_descriptors_internal(opts, path, cfs, None)
+    }
+
+    /// Open OTDB with explicit DB-scoped options
+    /// ([`OptimisticTransactionDBOptions`]) in addition to the usual `Options`
+    /// and column families. Use this overload when you need to override
+    /// `enable_udt_validation` (e.g. for 16-byte UDT column families).
+    pub fn open_cf_descriptors_with_options<P, I>(
+        opts: &Options,
+        occ_opts: &OptimisticTransactionDBOptions,
+        path: P,
+        cfs: I,
+    ) -> Result<Self, Error>
+    where
+        P: AsRef<Path>,
+        I: IntoIterator<Item = ColumnFamilyDescriptor>,
+    {
+        Self::open_cf_descriptors_internal(opts, path, cfs, Some(occ_opts))
     }
 
     /// Internal implementation for opening RocksDB.
-    fn open_cf_descriptors_internal<P, I>(opts: &Options, path: P, cfs: I) -> Result<Self, Error>
+    fn open_cf_descriptors_internal<P, I>(
+        opts: &Options,
+        path: P,
+        cfs: I,
+        occ_opts: Option<&OptimisticTransactionDBOptions>,
+    ) -> Result<Self, Error>
     where
         P: AsRef<Path>,
         I: IntoIterator<Item = ColumnFamilyDescriptor>,
@@ -181,7 +204,15 @@ impl<T: ThreadMode> OptimisticTransactionDB<T> {
                 .map(|cf| cf.options.inner.cast_const())
                 .collect();
 
-            db = Self::open_cf_raw(opts, &cpath, &cfs_v, &cfnames, &cfopts, &mut cfhandles)?;
+            db = Self::open_cf_raw(
+                opts,
+                occ_opts,
+                &cpath,
+                &cfs_v,
+                &cfnames,
+                &cfopts,
+                &mut cfhandles,
+            )?;
 
             for handle in &cfhandles {
                 if handle.is_null() {
@@ -232,6 +263,7 @@ impl<T: ThreadMode> OptimisticTransactionDB<T> {
 
     fn open_cf_raw(
         opts: &Options,
+        occ_opts: Option<&OptimisticTransactionDBOptions>,
         cpath: &CString,
         cfs_v: &[ColumnFamilyDescriptor],
         cfnames: &[*const c_char],
@@ -239,14 +271,28 @@ impl<T: ThreadMode> OptimisticTransactionDB<T> {
         cfhandles: &mut [*mut ffi::rocksdb_column_family_handle_t],
     ) -> Result<*mut ffi::rocksdb_optimistictransactiondb_t, Error> {
         unsafe {
-            let db = ffi_try!(ffi::rocksdb_optimistictransactiondb_open_column_families(
-                opts.inner,
-                cpath.as_ptr(),
-                cfs_v.len() as c_int,
-                cfnames.as_ptr(),
-                cfopts.as_ptr(),
-                cfhandles.as_mut_ptr(),
-            ));
+            let db = if let Some(occ_opts) = occ_opts {
+                ffi_try!(
+                    ffi::rocksdb_optimistictransactiondb_open_column_families_with_options(
+                        opts.inner,
+                        occ_opts.inner,
+                        cpath.as_ptr(),
+                        cfs_v.len() as c_int,
+                        cfnames.as_ptr(),
+                        cfopts.as_ptr(),
+                        cfhandles.as_mut_ptr(),
+                    )
+                )
+            } else {
+                ffi_try!(ffi::rocksdb_optimistictransactiondb_open_column_families(
+                    opts.inner,
+                    cpath.as_ptr(),
+                    cfs_v.len() as c_int,
+                    cfnames.as_ptr(),
+                    cfopts.as_ptr(),
+                    cfhandles.as_mut_ptr(),
+                ))
+            };
             Ok(db)
         }
     }

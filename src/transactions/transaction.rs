@@ -917,6 +917,108 @@ impl<DB> Transaction<'_, DB> {
             ffi::rocksdb_transaction_set_read_timestamp_for_validation(self.inner, ts);
         }
     }
+
+    /// Byte-slice variant of [`set_read_timestamp_for_validation`] for column
+    /// families whose user-defined timestamp is not `u64`-sized. The bytes are
+    /// used verbatim as the read timestamp slice during conflict validation.
+    pub fn set_read_timestamp_for_validation_bytes<T: AsRef<[u8]>>(&self, ts: T) {
+        let ts = ts.as_ref();
+        unsafe {
+            ffi::rocksdb_transaction_set_read_timestamp_for_validation_bytes(
+                self.inner,
+                ts.as_ptr() as *const c_char,
+                ts.len() as size_t,
+            );
+        }
+    }
+
+    /// Stamps `(key, ts, value)` into the transaction's write batch directly.
+    ///
+    /// Unlike [`put_cf`](Self::put_cf), the user-defined timestamp is supplied
+    /// up front; the OTDB commit path skips the auto-stamping pass that
+    /// otherwise runs from [`set_commit_timestamp`](Self::set_commit_timestamp).
+    /// Required for column families whose UDT comparator size is not 8 bytes.
+    pub fn put_cf_with_ts<K, T, V>(
+        &self,
+        cf: &impl AsColumnFamilyRef,
+        key: K,
+        ts: T,
+        value: V,
+    ) -> Result<(), Error>
+    where
+        K: AsRef<[u8]>,
+        T: AsRef<[u8]>,
+        V: AsRef<[u8]>,
+    {
+        let key = key.as_ref();
+        let ts = ts.as_ref();
+        let value = value.as_ref();
+        unsafe {
+            ffi_try!(ffi::rocksdb_transaction_put_cf_with_ts(
+                self.inner,
+                cf.inner(),
+                key.as_ptr() as *const c_char,
+                key.len() as size_t,
+                ts.as_ptr() as *const c_char,
+                ts.len() as size_t,
+                value.as_ptr() as *const c_char,
+                value.len() as size_t,
+            ));
+            Ok(())
+        }
+    }
+
+    /// Timestamped delete; see [`put_cf_with_ts`](Self::put_cf_with_ts).
+    pub fn delete_cf_with_ts<K, T>(
+        &self,
+        cf: &impl AsColumnFamilyRef,
+        key: K,
+        ts: T,
+    ) -> Result<(), Error>
+    where
+        K: AsRef<[u8]>,
+        T: AsRef<[u8]>,
+    {
+        let key = key.as_ref();
+        let ts = ts.as_ref();
+        unsafe {
+            ffi_try!(ffi::rocksdb_transaction_delete_cf_with_ts(
+                self.inner,
+                cf.inner(),
+                key.as_ptr() as *const c_char,
+                key.len() as size_t,
+                ts.as_ptr() as *const c_char,
+                ts.len() as size_t,
+            ));
+            Ok(())
+        }
+    }
+
+    /// Timestamped single-delete; see [`put_cf_with_ts`](Self::put_cf_with_ts).
+    pub fn singledelete_cf_with_ts<K, T>(
+        &self,
+        cf: &impl AsColumnFamilyRef,
+        key: K,
+        ts: T,
+    ) -> Result<(), Error>
+    where
+        K: AsRef<[u8]>,
+        T: AsRef<[u8]>,
+    {
+        let key = key.as_ref();
+        let ts = ts.as_ref();
+        unsafe {
+            ffi_try!(ffi::rocksdb_transaction_singledelete_cf_with_ts(
+                self.inner,
+                cf.inner(),
+                key.as_ptr() as *const c_char,
+                key.len() as size_t,
+                ts.as_ptr() as *const c_char,
+                ts.len() as size_t,
+            ));
+            Ok(())
+        }
+    }
 }
 
 impl<DB> Drop for Transaction<'_, DB> {
