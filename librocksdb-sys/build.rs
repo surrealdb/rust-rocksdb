@@ -612,6 +612,34 @@ fn link_aws_sdk(aws_sdk: &Path) {
         println!("cargo:rustc-link-lib=dylib=rt");
         println!("cargo:rustc-link-lib=dylib=stdc++");
     }
+
+    if target.contains("apple-darwin") {
+        // The AWS CRT uses Network.framework for sockets (nw_*) and
+        // Security.framework for TLS on Apple platforms.
+        println!("cargo:rustc-link-lib=framework=Network");
+        println!("cargo:rustc-link-lib=framework=Security");
+
+        // Homebrew's openssl@3 is keg-only, so libssl/libcrypto are not on the
+        // default linker search path. OPENSSL_LIB_DIR overrides the brew probe.
+        println!("cargo:rerun-if-env-changed=OPENSSL_LIB_DIR");
+        let openssl_lib_dir = env::var("OPENSSL_LIB_DIR")
+            .map(PathBuf::from)
+            .ok()
+            .or_else(|| {
+                let out = Command::new("brew")
+                    .args(["--prefix", "openssl@3"])
+                    .output()
+                    .ok()?;
+                if !out.status.success() {
+                    return None;
+                }
+                let prefix = String::from_utf8(out.stdout).ok()?;
+                Some(PathBuf::from(prefix.trim()).join("lib"))
+            });
+        if let Some(dir) = openssl_lib_dir.filter(|dir| dir.exists()) {
+            println!("cargo:rustc-link-search=native={}", dir.display());
+        }
+    }
 }
 
 /// Returns the value of the `ROCKSDB_CXX_STD` env var, or the default `-std=c++{version}` flag for
