@@ -297,7 +297,7 @@ impl Drop for OptimisticTransactionOptions {
 
 /// DB-scoped options for an `OptimisticTransactionDB`, distinct from the
 /// per-transaction [`OptimisticTransactionOptions`]. Supplied at open time
-/// via [`OptimisticTransactionDB::open_cf_descriptors_with_options`].
+/// via [`crate::OptimisticTransactionDB::open_cf_descriptors_with_options`].
 pub struct OptimisticTransactionDBOptions {
     pub(crate) inner: *mut ffi::rocksdb_optimistictransactiondb_options_t,
 }

@@ -918,7 +918,7 @@ impl<DB> Transaction<'_, DB> {
         }
     }
 
-    /// Byte-slice variant of [`set_read_timestamp_for_validation`] for column
+    /// Byte-slice variant of [`Self::set_read_timestamp_for_validation`] for column
     /// families whose user-defined timestamp is not `u64`-sized. The bytes are
     /// used verbatim as the read timestamp slice during conflict validation.
     pub fn set_read_timestamp_for_validation_bytes<T: AsRef<[u8]>>(&self, ts: T) {
