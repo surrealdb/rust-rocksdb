@@ -82,6 +82,9 @@ jobs:
             -- -D warnings
 
   audit:
+    permissions:
+      contents: read
+      issues: write
     name: Security audit
     runs-on: ubuntu-latest
     steps:

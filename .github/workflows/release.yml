@@ -12,6 +12,9 @@ defaults:
 
 jobs:
   run-ci:
+    permissions:
+      contents: read
+      issues: write
     uses: ./.github/workflows/rust.yml
 
   publish-crate:
